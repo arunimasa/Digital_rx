@@ -15,6 +15,20 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+                    <x-nav-link :href="route('patients.index')" :active="request()->routeIs('patients.*')">
+                        {{ __('Patients') }}
+                    </x-nav-link>
+                    <x-nav-link :href="route('prescriptions.index')" :active="request()->routeIs('prescriptions.*')">
+                        {{ __('Prescriptions') }}
+                    </x-nav-link>
+                    @if (auth()->user()->hasRole('doctor', 'admin'))
+                    <x-nav-link :href="route('templates.index')" :active="request()->routeIs('templates.*')">
+                        {{ __('Templates') }}
+                    </x-nav-link>
+                    <x-nav-link :href="route('medicines.index')" :active="request()->routeIs('medicines.*')">
+                        {{ __('Medicines') }}
+                    </x-nav-link>
+                    @endif
                     @if (auth()->user()->hasRole('admin'))
                     <x-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
                         {{ __('Users') }}
@@ -80,6 +94,20 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('patients.index')" :active="request()->routeIs('patients.*')">
+                {{ __('Patients') }}
+            </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('prescriptions.index')" :active="request()->routeIs('prescriptions.*')">
+                {{ __('Prescriptions') }}
+            </x-responsive-nav-link>
+            @if (auth()->user()->hasRole('doctor', 'admin'))
+            <x-responsive-nav-link :href="route('templates.index')" :active="request()->routeIs('templates.*')">
+                {{ __('Templates') }}
+            </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('medicines.index')" :active="request()->routeIs('medicines.*')">
+                {{ __('Medicines') }}
+            </x-responsive-nav-link>
+            @endif
             @if (auth()->user()->hasRole('admin'))
             <x-responsive-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
                 {{ __('Users') }}

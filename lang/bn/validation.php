@@ -1,0 +1,53 @@
+<?php
+
+return [
+    'accepted'       => ':attribute গ্রহণ করতে হবে।',
+    'after_or_equal' => ':attribute অবশ্যই :date বা তার পরের তারিখ হতে হবে।',
+    'array'          => ':attribute সঠিক নয়।',
+    'before_or_equal' => ':attribute অবশ্যই :date বা তার আগের তারিখ হতে হবে।',
+    'between'        => [
+        'numeric' => ':attribute অবশ্যই :min থেকে :max এর মধ্যে হতে হবে।',
+        'string'  => ':attribute অবশ্যই :min থেকে :max অক্ষরের মধ্যে হতে হবে।',
+        'file'    => ':attribute অবশ্যই :min থেকে :max কিলোবাইটের মধ্যে হতে হবে।',
+        'array'   => ':attribute-এ :min থেকে :max টি আইটেম থাকতে হবে।',
+    ],
+    'boolean'        => ':attribute সঠিক নয়।',
+    'confirmed'      => ':attribute নিশ্চিতকরণ মেলেনি।',
+    'current_password' => 'পাসওয়ার্ড সঠিক নয়।',
+    'date'           => ':attribute সঠিক তারিখ নয়।',
+    'email'          => ':attribute সঠিক ইমেইল ঠিকানা নয়।',
+    'exists'         => 'নির্বাচিত :attribute সঠিক নয়।',
+    'file'           => ':attribute অবশ্যই একটি ফাইল হতে হবে।',
+    'image'          => ':attribute অবশ্যই একটি ছবি হতে হবে।',
+    'in'             => 'নির্বাচিত :attribute সঠিক নয়।',
+    'integer'        => ':attribute অবশ্যই পূর্ণসংখ্যা হতে হবে।',
+    'max'            => [
+        'numeric' => ':attribute :max এর বেশি হতে পারবে না।',
+        'string'  => ':attribute :max অক্ষরের বেশি হতে পারবে না।',
+        'file'    => ':attribute :max কিলোবাইটের বেশি হতে পারবে না।',
+        'array'   => ':attribute-এ :max টির বেশি আইটেম থাকতে পারবে না।',
+    ],
+    'mimes'          => ':attribute অবশ্যই :values ধরনের ফাইল হতে হবে।',
+    'min'            => [
+        'numeric' => ':attribute অন্তত :min হতে হবে।',
+        'string'  => ':attribute অন্তত :min অক্ষরের হতে হবে।',
+        'file'    => ':attribute অন্তত :min কিলোবাইট হতে হবে।',
+        'array'   => ':attribute-এ অন্তত :min টি আইটেম থাকতে হবে।',
+    ],
+    'numeric'        => ':attribute অবশ্যই সংখ্যা হতে হবে।',
+    'regex'          => ':attribute এর ফরম্যাট সঠিক নয়।',
+    'required'       => ':attribute আবশ্যক।',
+    'string'         => ':attribute অবশ্যই লেখা হতে হবে।',
+    'unique'         => 'এই :attribute আগে থেকেই ব্যবহৃত হয়েছে।',
+    'uploaded'       => ':attribute আপলোড করা যায়নি।',
+
+    'attributes' => [
+        'name' => 'নাম', 'email' => 'ইমেইল', 'password' => 'পাসওয়ার্ড', 'mobile' => 'মোবাইল', 'role' => 'ভূমিকা',
+        'age' => 'বয়স', 'sex' => 'লিঙ্গ', 'address' => 'ঠিকানা', 'allergies' => 'অ্যালার্জি',
+        'patient_id' => 'রোগী', 'visit_date' => 'সাক্ষাতের তারিখ', 'next_visit_date' => 'পরবর্তী সাক্ষাতের তারিখ',
+        'bp_systolic' => 'রক্তচাপ (উপরের)', 'bp_diastolic' => 'রক্তচাপ (নিচের)', 'pulse' => 'নাড়ি', 'temperature' => 'তাপমাত্রা',
+        'weight' => 'ওজন', 'height' => 'উচ্চতা', 'spo2' => 'SpO₂', 'resp_rate' => 'শ্বাসের হার',
+        'brand_name' => 'ব্র্যান্ড নাম', 'strength' => 'শক্তি', 'dosage_form' => 'ধরন', 'file' => 'ফাইল',
+        'degrees' => 'ডিগ্রি', 'bmdc_no' => 'বিএমডিসি নং', 'signature' => 'স্বাক্ষর', 'logo' => 'লোগো',
+    ],
+];

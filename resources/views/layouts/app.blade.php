@@ -28,7 +28,8 @@
             @endif
 
             <!-- Page Content -->
-            <main>
+            <main class="pb-12">
+                <x-flash />
                 {{ $slot }}
             </main>
         </div>

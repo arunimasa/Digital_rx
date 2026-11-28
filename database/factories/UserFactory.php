@@ -41,4 +41,20 @@ class UserFactory extends Factory
             'email_verified_at' => null,
         ]);
     }
+
+    public function admin(): static
+    {
+        return $this->state(fn () => ['role' => 'admin']);
+    }
+
+    /** A doctor with a complete doctor profile. */
+    public function doctor(): static
+    {
+        return $this->state(fn () => ['role' => 'doctor'])->afterCreating(function (\App\Models\User $user) {
+            $user->doctorProfile()->create([
+                'name_en' => $user->name, 'name_bn' => 'ডাঃ ' . $user->name, 'degrees' => 'MBBS, FCPS',
+                'bmdc_no' => 'A-' . $user->id . random_int(1000, 9999), 'chamber_name' => 'Test Chamber', 'default_paper_size' => 'A4',
+            ]);
+        });
+    }
 }

@@ -28,4 +28,23 @@ class DoctorProfile extends Model
     {
         return $this->logo_path ? asset('storage/' . ltrim($this->logo_path, '/')) : null;
     }
+
+    /** Absolute file paths, used by the PDF renderer (it cannot fetch URLs). */
+    public function signatureFile(): ?string
+    {
+        return $this->signature_path && Storage::disk('public')->exists($this->signature_path)
+            ? Storage::disk('public')->path($this->signature_path) : null;
+    }
+
+    public function logoFile(): ?string
+    {
+        return $this->logo_path && Storage::disk('public')->exists($this->logo_path)
+            ? Storage::disk('public')->path($this->logo_path) : null;
+    }
+
+    /** Doctor name in the prescription's language. */
+    public function displayName(string $lang = 'en'): string
+    {
+        return $lang === 'bn' && $this->name_bn ? $this->name_bn : $this->name_en;
+    }
 }
