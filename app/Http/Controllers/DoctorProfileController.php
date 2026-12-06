@@ -23,6 +23,6 @@ class DoctorProfileController extends Controller
 
         $this->profiles->save($user, $data, $request->file('signature'), $request->file('logo'));
 
-        return redirect()->route('doctor-profile.edit')->with('status', 'Doctor profile saved.');
+        return redirect()->route('doctor-profile.edit')->with('status', __('Doctor profile saved.'));
     }
 }

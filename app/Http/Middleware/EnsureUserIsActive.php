@@ -16,7 +16,7 @@ class EnsureUserIsActive
             $request->session()->regenerateToken();
 
             return redirect()->route('login')
-                ->withErrors(['email' => 'Your account is disabled. Contact the administrator.']);
+                ->withErrors(['email' => __('Your account is disabled. Contact the administrator.')]);
         }
 
         return $next($request);

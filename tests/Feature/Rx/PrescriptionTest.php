@@ -17,10 +17,12 @@ class PrescriptionTest extends RxTestCase
         $res->assertRedirect(route('prescriptions.edit', $rx));
         $this->assertMatchesRegularExpression('/^RX-' . now()->year . '-000001$/', $rx->rx_number);
         $this->assertSame('draft', $rx->status);
-        $this->assertSame(120, $rx->bp_systolic);
-        $this->assertSame(101.2, $rx->temperature);
-        $this->assertSame('Viral fever', $rx->diagnosis);
-        $this->assertSame(['CBC'], $rx->tests->pluck('test_name')->all());
+        $this->assertSame('120/80', $rx->vital('bp'));
+        $this->assertSame('101.2', $rx->vital('temperature'));
+        $this->assertSame(['Viral fever'], $rx->diagnoses->pluck('name_en')->all());
+        $this->assertSame(['CBC'], $rx->tests->pluck('name')->all());
+        $this->assertSame(['প্রচুর পানি পান করবেন', 'পর্যাপ্ত বিশ্রাম নিবেন'], $rx->advices->pluck('text')->all());
+        $this->assertSame([now()->addDays(7)->toDateString()], $rx->followUps->map(fn ($f) => $f->visit_date->toDateString())->all());
 
         $m = $rx->medicines->first();
         $this->assertSame(['Napa', 'Paracetamol', '500 mg', 'Tablet', '১+১+১', 'খাওয়ার পরে', '৫ দিন'],
@@ -51,22 +53,66 @@ class PrescriptionTest extends RxTestCase
         $this->assertTrue(AuditLog::where('event', 'finalized')->where('auditable_id', $rx->id)->exists());
     }
 
-    public function test_free_text_medicine_and_empty_rows(): void
+    public function test_medicines_only_from_the_list_with_remarks_and_empty_rows_skipped(): void
     {
         $p = $this->patient();
         $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [
             ['medicine_id' => null, 'brand_name' => 'ORS saline', 'dose' => '১ প্যাকেট'],
+        ]))->assertSessionHasErrors('medicines');
+        $this->assertSame(0, Prescription::count());
+
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [
+            ['medicine_id' => $this->med('Napa')->id, 'dose' => '১+১+১', 'remarks' => 'জ্বর না থাকলে বন্ধ করবেন'],
             ['medicine_id' => null, 'brand_name' => '', 'dose' => ''],
-        ]));
+        ]))->assertSessionHasNoErrors();
         $rx = Prescription::first();
-        $this->assertSame(['ORS saline'], $rx->medicines->pluck('brand_name')->all());
+        $this->assertSame(['Napa'], $rx->medicines->pluck('brand_name')->all());
+        $this->assertSame('জ্বর না থাকলে বন্ধ করবেন', $rx->medicines->first()->remarks);
+        $this->actingAs($this->doctor)->get(route('prescriptions.print', $rx))->assertSee('জ্বর না থাকলে বন্ধ করবেন');
+    }
+
+    public function test_vitals_are_checked(): void
+    {
+        $p = $this->patient();
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['vitals' => [
+            $this->vitalId('bp') => '120-80', $this->vitalId('pulse') => '900',
+        ]]))->assertSessionHasErrors(['vitals.' . $this->vitalId('bp'), 'vitals.' . $this->vitalId('pulse')]);
+
+        // Bangla digits are accepted; empty values are skipped
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['vitals' => [
+            $this->vitalId('bp') => '১২০/৮০', $this->vitalId('weight') => '70', $this->vitalId('height') => '175', $this->vitalId('pulse') => '',
+        ]]))->assertSessionHasNoErrors();
+        $rx = Prescription::first();
+        $this->assertSame(['bp' => '120/80', 'weight' => '70', 'height' => '175'], $rx->vitals->mapWithKeys(fn ($v) => [$v->vital->code => $v->value])->all());
+        $this->assertSame(22.9, $rx->bmi());
+    }
+
+    public function test_several_follow_ups_and_place(): void
+    {
+        $hospital = \App\Models\Hospital::create(['name' => 'City Hospital', 'is_active' => true]);
+        $clinic = \App\Models\Clinic::create(['hospital_id' => $hospital->id, 'name' => 'Room 12', 'is_active' => true]);
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($this->patient(), [], [
+            'clinic_id' => $clinic->id,
+            'follow_ups' => [
+                ['visit_date' => now()->addMonth()->toDateString(), 'note' => 'Review'],
+                ['visit_date' => now()->addDays(3)->toDateString(), 'note' => 'With CBC report'],
+                ['visit_date' => '', 'note' => ''],
+            ],
+        ]))->assertSessionHasNoErrors();
+
+        $rx = Prescription::first();
+        $this->assertSame($hospital->id, $rx->hospital_id, 'hospital filled in from the clinic');
+        $this->assertSame(['With CBC report', 'Review'], $rx->followUps->pluck('note')->all());
+        $this->actingAs($this->doctor)->get(route('prescriptions.print', $rx))->assertSee('City Hospital')->assertSee('Room 12')->assertSee('With CBC report');
     }
 
     public function test_cannot_finalise_empty_prescription_or_without_profile(): void
     {
         $p = $this->patient();
-        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [['brand_name' => '']], ['tests' => [], 'advice' => '', 'action' => 'final']))
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [['brand_name' => '']], ['tests' => [], 'advices' => [], 'action' => 'final']))
             ->assertSessionHasErrors('medicines');
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['diagnoses' => [], 'action' => 'final']))
+            ->assertSessionHasErrors('diagnoses');
 
         $this->doctor->doctorProfile->delete();
         $this->actingAs($this->doctor->fresh())->post('/prescriptions', $this->rxPayload($p, [], ['action' => 'final']))
@@ -75,8 +121,8 @@ class PrescriptionTest extends RxTestCase
 
     public function test_follow_up_must_not_be_before_visit(): void
     {
-        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($this->patient(), [], ['next_visit_date' => now()->subDay()->toDateString()]))
-            ->assertSessionHasErrors('next_visit_date');
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($this->patient(), [], ['follow_ups' => [['visit_date' => now()->subDay()->toDateString()]]]))
+            ->assertSessionHasErrors('follow_ups.0.visit_date');
     }
 
     public function test_allergy_warning_blocks_final_until_acknowledged(): void
@@ -145,7 +191,7 @@ class PrescriptionTest extends RxTestCase
     public function test_repeat_prescription_prefills_form(): void
     {
         $p = $this->patient();
-        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['action' => 'final', 'diagnosis' => 'Hypertension']));
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['action' => 'final', 'diagnoses' => [$this->dx('Hypertension')]]));
         $old = Prescription::first();
 
         $this->actingAs($this->doctor)->get('/prescriptions/create?repeat=' . $old->id)
@@ -153,6 +199,8 @@ class PrescriptionTest extends RxTestCase
 
         $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['copied_from_id' => $old->id]));
         $this->assertSame($old->id, Prescription::latest('id')->first()->copied_from_id);
+        $this->assertSame(['diagnoses' => [$this->dx('Hypertension')], 'tests' => [$this->testId('CBC')]],
+            collect(app(\App\Services\PrescriptionService::class)->copyData($old))->only('diagnoses', 'tests')->all());
     }
 
     public function test_edit_draft(): void
@@ -164,10 +212,10 @@ class PrescriptionTest extends RxTestCase
         $this->actingAs($this->doctor)->get("/prescriptions/{$rx->id}/edit")->assertOk()->assertSee($rx->rx_number);
         $this->actingAs($this->doctor)->put("/prescriptions/{$rx->id}", $this->rxPayload($p, [
             ['medicine_id' => $this->med('Seclo')->id, 'dose' => '১+০+১'], ['medicine_id' => $this->med('Fexo')->id, 'dose' => '০+০+১'],
-        ], ['diagnosis' => 'Gastritis']));
+        ], ['diagnoses' => [$this->dx('Gastritis')], 'diagnosis' => 'Mild']));
 
         $rx->refresh();
-        $this->assertSame('Gastritis', $rx->diagnosis);
+        $this->assertSame("Gastritis\nMild", $rx->diagnosisText('en'));
         $this->assertSame(['Seclo', 'Fexo'], $rx->medicines->pluck('brand_name')->all());
         $this->assertSame($rx->rx_number, Prescription::first()->rx_number, 'number does not change on edit');
 
@@ -179,9 +227,9 @@ class PrescriptionTest extends RxTestCase
     {
         $a = $this->patient(['name' => 'Alpha Patient']);
         $b = $this->patient(['name' => 'Beta Patient']);
-        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($a, [], ['action' => 'final', 'diagnosis' => 'Diabetes']));
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($a, [], ['action' => 'final', 'diagnoses' => [$this->dx('Diabetes')]]));
         $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($b, [['medicine_id' => $this->med('Seclo')->id]], [
-            'visit_date' => now()->subDays(10)->toDateString(), 'next_visit_date' => null, 'diagnosis' => 'GERD',
+            'visit_date' => now()->subDays(10)->toDateString(), 'follow_ups' => [], 'diagnoses' => [$this->dx('GERD')],
         ]));
 
         $get = fn ($q) => $this->actingAs($this->doctor)->get('/prescriptions?' . http_build_query($q));
@@ -195,6 +243,6 @@ class PrescriptionTest extends RxTestCase
 
         $this->actingAs($this->assistant)->get('/prescriptions')->assertSee('Alpha Patient')->assertDontSee('Beta Patient');
         $draft = Prescription::where('status', 'draft')->first();
-        $this->actingAs($this->assistant)->get("/prescriptions/{$draft->id}")->assertForbidden();
+        $this->actingAs($this->assistant)->get("/prescriptions/{$draft->id}/print")->assertForbidden();
     }
 }

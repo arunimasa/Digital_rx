@@ -1,7 +1,7 @@
 <x-app-layout :title="__('Edit patient')">
     <x-slot name="header"><x-page-header :title="__('Edit patient') . ' · ' . $patient->patient_code" /></x-slot>
-    <div class="py-6 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <form method="POST" action="{{ route('patients.update', $patient) }}" class="bg-white shadow-sm sm:rounded-lg p-6">
+    <div class="max-w-3xl">
+        <form method="POST" action="{{ route('patients.update', $patient) }}" class="panel p-6">
             @csrf @method('PUT')
             @include('patients._form')
             <div class="mt-6 flex gap-3">

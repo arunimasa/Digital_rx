@@ -9,7 +9,7 @@ class PrescriptionMedicine extends Model
 {
     protected $fillable = [
         'prescription_id', 'medicine_id', 'generic_id', 'brand_name', 'generic_name', 'strength', 'dosage_form',
-        'dose', 'timing', 'duration', 'instruction', 'sort_order',
+        'dose', 'timing', 'duration', 'instruction', 'remarks', 'sort_order',
     ];
 
     public function prescription(): BelongsTo
@@ -42,6 +42,7 @@ class PrescriptionMedicine extends Model
             'timing'       => $this->timing,
             'duration'     => $this->duration,
             'instruction'  => $this->instruction,
+            'remarks'      => $this->remarks,
         ];
     }
 }

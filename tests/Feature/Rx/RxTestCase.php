@@ -2,10 +2,14 @@
 
 namespace Tests\Feature\Rx;
 
+use App\Models\Advice;
+use App\Models\Diagnosis;
 use App\Models\Generic;
 use App\Models\Medicine;
 use App\Models\Patient;
+use App\Models\Test;
 use App\Models\User;
+use App\Models\Vital;
 use Database\Seeders\DosePresetSeeder;
 use Database\Seeders\SampleMedicineSeeder;
 use Database\Seeders\SettingSeeder;
@@ -43,6 +47,26 @@ abstract class RxTestCase extends TestCase
         return $p;
     }
 
+    protected function vitalId(string $code): int
+    {
+        return Vital::where('code', $code)->value('id');
+    }
+
+    protected function dx(string $name): int
+    {
+        return Diagnosis::firstOrCreate(['name_en' => $name], ['is_active' => true])->id;
+    }
+
+    protected function testId(string $name): int
+    {
+        return Test::firstOrCreate(['name' => $name], ['is_active' => true])->id;
+    }
+
+    protected function adviceId(string $text, string $lang = 'bn'): int
+    {
+        return Advice::firstOrCreate(['text' => $text, 'language' => $lang], ['is_active' => true])->id;
+    }
+
     /** Valid prescription payload. */
     protected function rxPayload(Patient $patient, array $medicines = [], array $extra = []): array
     {
@@ -51,14 +75,18 @@ abstract class RxTestCase extends TestCase
             'visit_date' => now()->toDateString(),
             'language' => 'bn',
             'complaints' => 'জ্বর ৩ দিন',
-            'bp_systolic' => 120, 'bp_diastolic' => 80, 'pulse' => 78, 'temperature' => 101.2, 'weight' => 65,
-            'diagnosis' => 'Viral fever',
-            'advice' => "প্রচুর পানি পান করবেন\nপর্যাপ্ত বিশ্রাম নিবেন",
-            'next_visit_date' => now()->addDays(7)->toDateString(),
+            'vitals' => [
+                $this->vitalId('bp') => '120/80', $this->vitalId('pulse') => '78',
+                $this->vitalId('temperature') => '101.2', $this->vitalId('weight') => '65',
+            ],
+            'diagnoses' => [$this->dx('Viral fever')],
+            'diagnosis' => null,
+            'advices' => [$this->adviceId('প্রচুর পানি পান করবেন'), $this->adviceId('পর্যাপ্ত বিশ্রাম নিবেন')],
+            'follow_ups' => [['visit_date' => now()->addDays(7)->toDateString(), 'note' => null]],
             'medicines' => $medicines ?: [
                 ['medicine_id' => $this->med('Napa')->id, 'dose' => '১+১+১', 'timing' => 'খাওয়ার পরে', 'duration' => '৫ দিন'],
             ],
-            'tests' => ['CBC'],
+            'tests' => [$this->testId('CBC')],
             'action' => 'draft',
         ];
     }

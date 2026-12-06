@@ -6,6 +6,7 @@ use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
@@ -15,21 +16,14 @@ class Prescription extends Model
     use Auditable, SoftDeletes;
 
     protected $fillable = [
-        'patient_id', 'doctor_id', 'visit_date', 'status', 'language',
-        'complaints', 'bp_systolic', 'bp_diastolic', 'pulse', 'temperature', 'weight', 'height', 'spo2', 'resp_rate',
-        'diagnosis', 'advice', 'next_visit_date', 'copied_from_id',
+        'patient_id', 'doctor_id', 'hospital_id', 'clinic_id', 'appointment_id', 'visit_date', 'status', 'language',
+        'complaints', 'diagnosis', 'copied_from_id',
     ];
 
     protected $casts = [
-        'visit_date'      => 'date',
-        'next_visit_date' => 'date',
-        'finalized_at'    => 'datetime',
-        'temperature'     => 'float',
-        'weight'          => 'float',
-        'height'          => 'float',
+        'visit_date'   => 'date',
+        'finalized_at' => 'datetime',
     ];
-
-    public const VITALS = ['bp_systolic', 'bp_diastolic', 'pulse', 'temperature', 'weight', 'height', 'spo2', 'resp_rate'];
 
     protected static function booted(): void
     {
@@ -63,9 +57,49 @@ class Prescription extends Model
         return $this->hasMany(PrescriptionMedicine::class)->orderBy('sort_order');
     }
 
-    public function tests(): HasMany
+    public function hospital(): BelongsTo
     {
-        return $this->hasMany(PrescriptionTest::class)->orderBy('sort_order');
+        return $this->belongsTo(Hospital::class);
+    }
+
+    public function clinic(): BelongsTo
+    {
+        return $this->belongsTo(Clinic::class);
+    }
+
+    public function appointment(): BelongsTo
+    {
+        return $this->belongsTo(Appointment::class);
+    }
+
+    public function vitals(): HasMany
+    {
+        return $this->hasMany(PrescriptionVital::class)->with('vital');
+    }
+
+    /** The first one is the main diagnosis. */
+    public function diagnoses(): BelongsToMany
+    {
+        return $this->belongsToMany(Diagnosis::class, 'prescription_diagnoses')
+            ->withPivot('sort_order')->withTimestamps()->orderByPivot('sort_order');
+    }
+
+    /** Investigations (tests) advised. */
+    public function tests(): BelongsToMany
+    {
+        return $this->belongsToMany(Test::class, 'prescription_investigations')
+            ->withPivot('sort_order')->withTimestamps()->orderByPivot('sort_order');
+    }
+
+    public function advices(): BelongsToMany
+    {
+        return $this->belongsToMany(Advice::class, 'prescription_advices')
+            ->withPivot('sort_order')->withTimestamps()->orderByPivot('sort_order');
+    }
+
+    public function followUps(): HasMany
+    {
+        return $this->hasMany(PrescriptionFollowUp::class)->orderBy('sort_order')->orderBy('visit_date');
     }
 
     public function copiedFrom(): BelongsTo
@@ -83,29 +117,36 @@ class Prescription extends Model
         return $this->status === 'draft';
     }
 
-    public function hasVitals(): bool
+    /** Vital value by code (bp, pulse, weight …), or null. */
+    public function vital(string $code): ?string
     {
-        foreach (self::VITALS as $v) {
-            if ($this->{$v} !== null) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->vitals->first(fn ($v) => $v->vital?->code === $code)?->value;
     }
 
     public function bmi(): ?float
     {
-        if (! $this->weight || ! $this->height) {
+        $w = (float) $this->vital('weight');
+        $h = (float) $this->vital('height');
+        if (! $w || ! $h) {
             return null;
         }
-        $m = $this->height / 100;
+        $m = $h / 100;
 
-        return round($this->weight / ($m * $m), 1);
+        return round($w / ($m * $m), 1);
     }
 
+    /** Diagnosis names (main first) and the free-text note, for lists and exports. */
+    public function diagnosisText(?string $lang = null): string
+    {
+        return collect([$this->diagnoses->map->name($lang)->implode(', '), $this->diagnosis])->filter()->implode("\n");
+    }
 
-    /** RX-20: public page opened by the QR code. */
+    /** The earliest follow-up date, for lists. */
+    public function nextVisit(): ?\Illuminate\Support\Carbon
+    {
+        return $this->followUps->min('visit_date');
+    }
+
     public function verifyUrl(): string
     {
         return route('verify', $this->qr_token);
@@ -125,7 +166,9 @@ class Prescription extends Model
             ->when($f['doctor_id'] ?? null, fn (Builder $q, $d) => $q->where('doctor_id', $d))
             ->when($f['from'] ?? null, fn (Builder $q, $d) => $q->whereDate('visit_date', '>=', $d))
             ->when($f['to'] ?? null, fn (Builder $q, $d) => $q->whereDate('visit_date', '<=', $d))
-            ->when($f['diagnosis'] ?? null, fn (Builder $q, $d) => $q->where('diagnosis', 'like', "%$d%"))
+            ->when($f['diagnosis'] ?? null, fn (Builder $q, $d) => $q->where(fn (Builder $w) => $w
+                ->where('diagnosis', 'like', "%$d%")
+                ->orWhereHas('diagnoses', fn (Builder $x) => $x->where('name_en', 'like', "%$d%")->orWhere('name_bn', 'like', "%$d%")->orWhere('icd10', $d))))
             ->when($f['medicine'] ?? null, fn (Builder $q, $m) => $q->whereHas('medicines', fn (Builder $pm) => $pm
                 ->where(fn (Builder $w) => $w->where('brand_name', 'like', "%$m%")->orWhere('generic_name', 'like', "%$m%"))));
     }

@@ -31,6 +31,7 @@ class UserController extends Controller
     {
         $data = $request->validate($this->rules($request));
         $data['password'] = Hash::make($data['password']);
+        $data['doctor_id'] = $data['role'] === 'assistant' ? $data['doctor_id'] : null;
 
         DB::transaction(function () use ($request, $data) {
             $user = User::create(Arr::only($data, $this->userFields()));
@@ -40,7 +41,7 @@ class UserController extends Controller
             }
         });
 
-        return redirect()->route('admin.users.index')->with('status', 'User created.');
+        return redirect()->route('admin.users.index')->with('status', __('User created.'));
     }
 
     public function edit(User $user)
@@ -53,6 +54,7 @@ class UserController extends Controller
     public function update(Request $request, User $user)
     {
         $data = $request->validate($this->rules($request, $user));
+        $data['doctor_id'] = $data['role'] === 'assistant' ? $data['doctor_id'] : null;
 
         if (empty($data['password'])) {
             unset($data['password']);
@@ -74,21 +76,21 @@ class UserController extends Controller
             }
         });
 
-        return redirect()->route('admin.users.index')->with('status', 'User updated.');
+        return redirect()->route('admin.users.index')->with('status', __('User updated.'));
     }
 
     public function toggleActive(Request $request, User $user)
     {
-        abort_if($user->id === $request->user()->id, 403, 'You cannot disable your own account.');
+        abort_if($user->id === $request->user()->id, 403, __('You cannot disable your own account.'));
 
         $user->update(['is_active' => ! $user->is_active]);
 
-        return back()->with('status', $user->is_active ? 'User enabled.' : 'User disabled.');
+        return back()->with('status', $user->is_active ? __('User enabled.') : __('User disabled.'));
     }
 
     private function userFields(): array
     {
-        return ['name', 'email', 'mobile', 'password', 'role', 'preferred_language', 'is_active'];
+        return ['name', 'email', 'mobile', 'password', 'role', 'doctor_id', 'preferred_language', 'is_active'];
     }
 
     private function rules(Request $request, ?User $user = null): array
@@ -101,6 +103,9 @@ class UserController extends Controller
             'role'               => ['required', Rule::in(['admin', 'doctor', 'assistant'])],
             'preferred_language' => ['required', Rule::in(['bn', 'en'])],
             'is_active'          => ['boolean'],
+            // An assistant keeps one doctor's appointments
+            'doctor_id'          => [$request->input('role') === 'assistant' ? 'required' : 'nullable', 'integer',
+                Rule::exists('users', 'id')->where('role', 'doctor')],
         ];
 
         // Doctor fields are validated only when the role is Doctor

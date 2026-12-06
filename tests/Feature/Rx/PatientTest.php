@@ -58,8 +58,8 @@ class PatientTest extends RxTestCase
     public function test_history_lists_all_prescriptions_and_hides_drafts_from_assistants(): void
     {
         $p = $this->patient();
-        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['diagnosis' => 'Old final dx', 'action' => 'final']));
-        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['diagnosis' => 'Draft dx']));
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['diagnoses' => [$this->dx('Old final dx')], 'action' => 'final']));
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($p, [], ['diagnoses' => [$this->dx('Draft dx')]]));
 
         $this->actingAs($this->doctor)->get("/patients/{$p->id}")->assertSee('Old final dx')->assertSee('Draft dx')->assertSee('Napa');
         $this->actingAs($this->assistant)->get("/patients/{$p->id}")->assertSee('Old final dx')->assertDontSee('Draft dx');

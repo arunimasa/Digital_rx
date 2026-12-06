@@ -12,7 +12,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        // RX-24: nightly database backup (needs the Windows Task Scheduler / cron entry, see docs/DEPLOYMENT.md)
+        $schedule->command('rx:backup')->dailyAt('23:30')->withoutOverlapping();
     }
 
     /**

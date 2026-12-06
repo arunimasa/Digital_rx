@@ -6,17 +6,14 @@
     $doctorName = $profile?->displayName($lang) ?? $rx->doctor?->name;
     $logo = $showLogo && $profile ? ($pdf ? $profile->logoFile() : $profile->logo_url) : null;
     $signature = $profile ? ($pdf ? $profile->signatureFile() : $profile->signature_url) : null;
-    $adviceLines = array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string) $rx->advice)));
-    $vitals = array_filter([
-        __('BP') => $rx->bp_systolic ? Fmt::num($rx->bp_systolic, $lang) . '/' . Fmt::num($rx->bp_diastolic, $lang) . ' mmHg' : null,
-        __('Pulse') => $rx->pulse ? Fmt::num($rx->pulse, $lang) . '/min' : null,
-        __('Temp') => $rx->temperature ? Fmt::num($rx->temperature, $lang) . ' °F' : null,
-        __('Weight') => $rx->weight ? Fmt::num($rx->weight, $lang) . ' kg' : null,
-        __('Height') => $rx->height ? Fmt::num($rx->height, $lang) . ' cm' : null,
-        'BMI' => $rx->bmi() ? Fmt::num($rx->bmi(), $lang) : null,
-        'SpO₂' => $rx->spo2 ? Fmt::num($rx->spo2, $lang) . '%' : null,
-        __('Resp. rate') => $rx->resp_rate ? Fmt::num($rx->resp_rate, $lang) . '/min' : null,
-    ]);
+    $vitals = $rx->vitals->sortBy(fn ($v) => $v->vital?->sort_order)
+        ->mapWithKeys(fn ($v) => [$v->vital?->name($lang) => Fmt::num($v->value, $lang) . ($v->vital?->unit ? ' ' . $v->vital->unit : '')])
+        ->all();
+    if ($rx->bmi()) {
+        $vitals['BMI'] = Fmt::num($rx->bmi(), $lang);
+    }
+    // The clinic on the prescription, else the doctor's own chamber details
+    $place = $rx->clinic;
 @endphp
 <!DOCTYPE html>
 <html lang="{{ $lang }}">
@@ -40,11 +37,11 @@
         table { border-collapse: collapse; width: 100%; }
         td { vertical-align: top; padding: 0; }
         .sheet { background: #fff; position: relative; }
-        .doctor-name { font-size: {{ $a5 ? '14pt' : '18pt' }}; font-weight: bold; color: #1e3a8a; }
+        .doctor-name { font-size: {{ $a5 ? '14pt' : '18pt' }}; font-weight: bold; color: #0B4A3B; }
         .muted { color: #444; }
         .small { font-size: {{ $a5 ? '8pt' : '9pt' }}; }
         .header td { padding-bottom: 4px; }
-        .rule { border-top: 2px solid #1e3a8a; margin: 4px 0 0; height: 0; }
+        .rule { border-top: 2px solid #0B4A3B; margin: 4px 0 0; height: 0; }
         .patient-bar td { padding: 5px 6px; border-bottom: 1px solid #999; white-space: nowrap; }
         .patient-bar .label { color: #555; }
         .left-col { width: 34%; border-right: 1px solid #bbb; padding: 8px 10px 8px 0; }
@@ -52,7 +49,7 @@
         .section-title { font-weight: bold; text-decoration: underline; margin-top: 8px; margin-bottom: 2px; }
         .section-title:first-child { margin-top: 0; }
         .allergy { color: #b91c1c; font-weight: bold; }
-        .rx-symbol { font-family: {!! $pdf ? 'freeserif' : "'Times New Roman', serif" !!}; font-size: {{ $a5 ? '20pt' : '26pt' }}; font-weight: bold; color: #1e3a8a; line-height: 1; }
+        .rx-symbol { font-family: {!! $pdf ? 'freeserif' : "'Times New Roman', serif" !!}; font-size: {{ $a5 ? '20pt' : '26pt' }}; font-weight: bold; color: #0B4A3B; line-height: 1; }
         .med { margin: 0 0 {{ $a5 ? '5px' : '8px' }}; }
         .med-name { font-weight: bold; }
         .med-generic { font-size: {{ $a5 ? '7.5pt' : '8.5pt' }}; color: #555; font-weight: normal; }
@@ -63,9 +60,9 @@
         .sign-line { border-top: 1px solid #333; padding-top: 2px; display: inline-block; min-width: 150px; text-align: center; }
         .qr img { width: {{ $a5 ? '62px' : '80px' }}; height: {{ $a5 ? '62px' : '80px' }}; }
         .watermark { position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 80pt; color: rgba(220, 38, 38, .12); transform: rotate(-25deg); font-weight: bold; pointer-events: none; }
-        .toolbar { font-family: Arial, sans-serif; background: #1f2937; color: #fff; padding: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; }
+        .toolbar { font-family: Arial, sans-serif; background: #0B4A3B; color: #fff; padding: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; }
         .toolbar a, .toolbar button { background: #fff; color: #111; border: 0; border-radius: 4px; padding: 6px 12px; font-size: 13px; text-decoration: none; cursor: pointer; }
-        .toolbar a.active { background: #6366f1; color: #fff; }
+        .toolbar a.active { background: #1F7A5F; color: #fff; }
         .toolbar .note { flex-basis: 100%; text-align: center; font-size: 12px; color: #fde68a; }
         @media screen {
             body { background: #e5e7eb; }
@@ -108,7 +105,13 @@
                 @endif
             </td>
             <td style="text-align: right;">
-                @if ($profile)
+                @if ($place)
+                    <div style="font-weight: bold;">{{ $place->hospital?->name ?? $place->name }}</div>
+                    @if ($place->hospital)<div>{{ $place->name }}</div>@endif
+                    @if ($place->address || $place->hospital?->address)<div class="small">{{ collect([$place->address, $place->hospital?->address])->filter()->implode(', ') }}</div>@endif
+                    @if ($place->phone ?: $place->hospital?->phone)<div class="small">{{ __('Phone') }}: {{ $place->phone ?: $place->hospital?->phone }}</div>@endif
+                    @if ($profile?->visiting_hours)<div class="small">{{ $profile->visiting_hours }}</div>@endif
+                @elseif ($profile)
                     <div style="font-weight: bold;">{{ $profile->chamber_name ?: $clinic }}</div>
                     @if ($profile->chamber_address)<div class="small">{!! nl2br(e($profile->chamber_address)) !!}</div>@endif
                     @if ($profile->chamber_phone)<div class="small">{{ __('Phone') }}: {{ $profile->chamber_phone }}</div>@endif
@@ -150,14 +153,14 @@
                         <div>{{ $label }}: {{ $value }}</div>
                     @endforeach
                 @endif
-                @if ($rx->diagnosis)
+                @if ($rx->diagnosisText($lang))
                     <div class="section-title">{{ __('Diagnosis') }}</div>
-                    <div>{!! nl2br(e($rx->diagnosis)) !!}</div>
+                    <div>{!! nl2br(e($rx->diagnosisText($lang))) !!}</div>
                 @endif
                 @if ($rx->tests->isNotEmpty())
                     <div class="section-title">{{ __('Investigations') }}</div>
                     <ul class="plain">
-                        @foreach ($rx->tests as $t)<li>{{ $t->test_name }}</li>@endforeach
+                        @foreach ($rx->tests as $t)<li>{{ $t->name }}</li>@endforeach
                     </ul>
                 @endif
             </td>
@@ -173,19 +176,24 @@
                                 {{ collect([$m->dose, $m->timing, $m->instruction])->filter()->implode(' — ') }}
                                 @if ($m->duration) &nbsp;—&nbsp; <b>{{ $m->duration }}</b>@endif
                             </div>
+                            @if ($m->remarks)<div class="med-generic" style="font-style: italic;">{{ $m->remarks }}</div>@endif
                         </div>
                     @endforeach
                 </div>
 
-                @if ($adviceLines)
+                @if ($rx->advices->isNotEmpty())
                     <div class="section-title" style="margin-top: 12px;">{{ __('Advice') }}</div>
                     <ul class="plain">
-                        @foreach ($adviceLines as $line)<li>{{ $line }}</li>@endforeach
+                        @foreach ($rx->advices as $a)<li>{{ $a->text }}</li>@endforeach
                     </ul>
                 @endif
 
-                @if ($rx->next_visit_date)
-                    <div style="margin-top: 10px;"><b>{{ __('Next visit') }}:</b> {{ Fmt::date($rx->next_visit_date, $lang) }}</div>
+                @if ($rx->followUps->isNotEmpty())
+                    <div style="margin-top: 10px;"><b>{{ $rx->followUps->count() > 1 ? __('Next visits') : __('Next visit') }}:</b>
+                        @foreach ($rx->followUps as $f)
+                            <div>{{ Fmt::date($f->visit_date, $lang) }}@if ($f->note) — {{ $f->note }}@endif</div>
+                        @endforeach
+                    </div>
                 @endif
             </td>
         </tr>

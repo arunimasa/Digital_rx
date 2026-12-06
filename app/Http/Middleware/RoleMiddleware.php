@@ -12,7 +12,7 @@ class RoleMiddleware
         $user = $request->user();
 
         if (! $user || ! in_array($user->role, $roles, true)) {
-            abort(403, 'You do not have permission to access this page.');
+            abort(403, __('You do not have permission to access this page.'));
         }
 
         return $next($request);

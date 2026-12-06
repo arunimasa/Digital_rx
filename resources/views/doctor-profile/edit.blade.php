@@ -1,20 +1,11 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">My doctor profile</h2>
-    </x-slot>
+<x-app-layout :title="__('My doctor profile')">
+    <x-slot name="header"><x-page-header :title="__('My doctor profile')" :subtitle="__('This is printed at the top of every prescription.')" /></x-slot>
 
-    <div class="py-8">
-        <div class="max-w-3xl mx-auto sm:px-6 lg:px-8">
-            <div class="bg-white shadow sm:rounded-lg p-6">
-                <form method="POST" action="{{ route('doctor-profile.update') }}" enctype="multipart/form-data">
-                    @csrf
-                    @method('PUT')
-                    @include('doctor-profile._fields', ['profile' => $profile])
-                    <div class="mt-6">
-                        <x-primary-button>Save</x-primary-button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
+    <form method="POST" action="{{ route('doctor-profile.update') }}" enctype="multipart/form-data" class="max-w-3xl">
+        @csrf @method('PUT')
+        <x-panel>
+            @include('doctor-profile._fields', ['profile' => $profile])
+        </x-panel>
+        <div class="mt-4"><x-btn>{{ __('Save') }}</x-btn></div>
+    </form>
 </x-app-layout>

@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             DosePresetSeeder::class,
             SequenceSeeder::class,
             SettingSeeder::class,
+            ListSeeder::class,
         ]);
 
         // Sample medicines are for development and testing only.

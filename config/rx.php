@@ -16,33 +16,11 @@ return [
         'follow_up_alert_days' => '3',
         'backup_keep_days'     => '14',
 
-        'advice_presets_bn' => implode("\n", [
-            'প্রচুর পানি পান করবেন',
-            'তেল-চর্বি জাতীয় খাবার এড়িয়ে চলবেন',
-            'নিয়মিত হাঁটবেন (দৈনিক ৩০ মিনিট)',
-            'ধূমপান বর্জন করবেন',
-            'লবণ কম খাবেন',
-            'মিষ্টি জাতীয় খাবার পরিহার করবেন',
-            'পর্যাপ্ত বিশ্রাম নিবেন',
-            'সমস্যা বাড়লে দ্রুত যোগাযোগ করবেন',
-            'পরবর্তী সাক্ষাতে রিপোর্ট সঙ্গে আনবেন',
-        ]),
-        'advice_presets_en' => implode("\n", [
-            'Drink plenty of water',
-            'Avoid oily and fatty food',
-            'Walk regularly (30 minutes daily)',
-            'Stop smoking',
-            'Reduce salt intake',
-            'Avoid sweets and sugary drinks',
-            'Take adequate rest',
-            'Contact immediately if symptoms worsen',
-            'Bring reports at the next visit',
-        ]),
-        'test_presets' => implode("\n", [
-            'CBC', 'ESR', 'RBS', 'FBS & 2HABF', 'HbA1c', 'S. Creatinine', 'SGPT', 'Lipid profile', 'S. Electrolytes',
-            'TSH', 'Urine R/E', 'Stool R/E', 'X-ray chest P/A view', 'ECG', 'USG of whole abdomen', 'Echocardiogram',
-            'CRP', 'Widal test', 'Dengue NS1', 'S. Uric acid',
-        ]),
+        // Diagnosis templates: worked out from the doctor's own finalised prescriptions
+        'template_min_cases'      => '5',   // prescriptions with the same main diagnosis needed
+        'template_medicine_usage' => '40',  // % of those a medicine must appear in
+        'template_item_usage'     => '30',  // % a test or advice must appear in
+        'template_window_months'  => '12',  // only prescriptions from this many months back
     ],
 
     /*

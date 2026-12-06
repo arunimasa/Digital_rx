@@ -2,12 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Advice;
+use App\Models\Appointment;
+use App\Models\Clinic;
+use App\Models\Diagnosis;
 use App\Models\DosePreset;
+use App\Models\Hospital;
 use App\Models\Patient;
 use App\Models\Prescription;
-use App\Models\PrescriptionTemplate;
 use App\Models\Setting;
+use App\Models\Test;
 use App\Models\User;
+use App\Models\Vital;
+use App\Services\DiagnosisSuggester;
 use App\Services\PdfRenderer;
 use App\Services\PrescriptionService;
 use App\Services\SafetyChecker;
@@ -27,7 +34,7 @@ class PrescriptionController extends Controller
         $user = $request->user();
         $filters = $request->only(['q', 'status', 'doctor_id', 'from', 'to', 'diagnosis', 'medicine']);
 
-        $prescriptions = Prescription::with('patient', 'doctor')
+        $prescriptions = Prescription::with('patient', 'doctor', 'diagnoses')
             ->withCount('medicines')
             ->filter($filters)
             ->when($user->hasRole('assistant'), fn ($q) => $q->where('status', 'final'))
@@ -45,6 +52,21 @@ class PrescriptionController extends Controller
 
         $patient = $request->filled('patient') ? Patient::with('allergies')->find($request->input('patient')) : null;
         $data = ['language' => Setting::get('default_language', 'bn'), 'visit_date' => now()->toDateString()];
+
+        // Where the doctor sat last time
+        $last = Prescription::where('doctor_id', $request->user()->id)->latest('id')->first(['hospital_id', 'clinic_id']);
+        $data += ['hospital_id' => $last?->hospital_id, 'clinic_id' => $last?->clinic_id];
+
+        // From the appointment queue: patient, clinic and the appointment link
+        if ($request->filled('appointment')) {
+            $a = Appointment::with('clinic')->where('doctor_id', $request->user()->id)->findOrFail($request->input('appointment'));
+            $patient = $a->patient()->with('allergies')->first();
+            $data = array_merge($data, ['appointment_id' => $a->id, 'clinic_id' => $a->clinic_id ?? $data['clinic_id'],
+                'hospital_id' => $a->clinic?->hospital_id ?? $data['hospital_id'], 'visit_date' => $a->appointment_date->toDateString()]);
+            if ($existing = Prescription::where('appointment_id', $a->id)->where('status', 'draft')->first()) {
+                return redirect()->route('prescriptions.edit', $existing);
+            }
+        }
 
         // RX-16: repeat an old prescription
         if ($request->filled('repeat')) {
@@ -69,7 +91,8 @@ class PrescriptionController extends Controller
     public function show(Prescription $prescription)
     {
         $this->authorize('view', $prescription);
-        $prescription->load('patient.allergies', 'doctor.doctorProfile', 'medicines', 'tests', 'copiedFrom');
+        $prescription->load('patient.allergies', 'doctor.doctorProfile', 'medicines', 'tests', 'copiedFrom',
+            'vitals', 'diagnoses', 'advices', 'followUps', 'hospital', 'clinic', 'appointment');
 
         $warnings = app(SafetyChecker::class)->check($prescription->patient, $prescription->medicines->map->toRow()->all());
 
@@ -79,13 +102,16 @@ class PrescriptionController extends Controller
     public function edit(Prescription $prescription)
     {
         $this->authorize('update', $prescription);
-        $prescription->load('patient.allergies', 'medicines', 'tests');
+        $prescription->load('patient.allergies', 'medicines', 'tests', 'vitals', 'diagnoses', 'advices', 'followUps');
 
         $data = $prescription->only($prescription->getFillable());
         $data['visit_date'] = $prescription->visit_date?->toDateString();
-        $data['next_visit_date'] = $prescription->next_visit_date?->toDateString();
         $data['medicines'] = $prescription->medicines->map->toRow()->all();
-        $data['tests'] = $prescription->tests->pluck('test_name')->all();
+        $data['vitals'] = $prescription->vitals->pluck('value', 'vital_id')->all();
+        $data['diagnoses'] = $prescription->diagnoses->pluck('id')->all();
+        $data['tests'] = $prescription->tests->pluck('id')->all();
+        $data['advices'] = $prescription->advices->pluck('id')->all();
+        $data['follow_ups'] = $prescription->followUps->map(fn ($f) => ['visit_date' => $f->visit_date->toDateString(), 'note' => $f->note])->all();
 
         return $this->form($prescription, $data, $prescription->patient);
     }
@@ -114,6 +140,14 @@ class PrescriptionController extends Controller
         $patient = $request->filled('patient_id') ? Patient::find($request->input('patient_id')) : null;
 
         return ['warnings' => $checker->check($patient, $request->input('medicines', []))];
+    }
+
+    /** The usual medicines, tests and advice for a diagnosis, from this doctor's own prescriptions (JSON). */
+    public function suggest(Request $request, Diagnosis $diagnosis, DiagnosisSuggester $suggester)
+    {
+        abort_unless($request->user()->isDoctor(), 403);
+
+        return ['suggestion' => $suggester->suggest($request->user(), $diagnosis)];
     }
 
     /** RX-18: print layout (A4 / A5) */
@@ -147,7 +181,7 @@ class PrescriptionController extends Controller
 
     private function printData(Request $request, Prescription $rx, string $mode): array
     {
-        $rx->load('patient.allergies', 'doctor.doctorProfile', 'medicines', 'tests');
+        $rx->load('patient.allergies', 'doctor.doctorProfile', 'medicines', 'tests', 'vitals', 'diagnoses', 'advices', 'followUps', 'clinic.hospital', 'hospital');
         $profile = $rx->doctor->doctorProfile;
         $size = in_array($request->input('size'), ['A4', 'A5'], true)
             ? $request->input('size')
@@ -181,9 +215,12 @@ class PrescriptionController extends Controller
             'data'      => $data,
             'patient'   => $patient,
             'presets'   => ['bn' => DosePreset::grouped('bn'), 'en' => DosePreset::grouped('en')],
-            'advice'    => ['bn' => Setting::lines('advice_presets_bn'), 'en' => Setting::lines('advice_presets_en')],
-            'testList'  => Setting::lines('test_presets'),
-            'templates' => PrescriptionTemplate::visibleTo($user)->orderBy('name')->get(['id', 'name', 'doctor_id', 'is_shared']),
+            'vitalDefs'      => Vital::active()->orderBy('sort_order')->get()->map->toOption()->values(),
+            'diagnosisOptions' => Diagnosis::active()->orderBy('name_en')->get()->map->toOption()->values(),
+            'testOptions'    => Test::active()->orderBy('sort_order')->orderBy('name')->get()->map->toOption()->values(),
+            'adviceOptions'  => Advice::active()->orderBy('sort_order')->get()->map->toOption()->values(),
+            'hospitals'      => Hospital::active()->orderBy('name')->get(['id', 'name']),
+            'clinics'        => Clinic::active()->orderBy('name')->get(['id', 'hospital_id', 'name']),
             'lang'      => $lang,
             'needsProfile' => ! $user->doctorProfile,
         ]);

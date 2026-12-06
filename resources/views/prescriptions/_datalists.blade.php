@@ -6,6 +6,3 @@
         </datalist>
     @endforeach
 @endforeach
-<datalist id="dl-tests">
-    @foreach ($testList as $t)<option value="{{ $t }}"></option>@endforeach
-</datalist>

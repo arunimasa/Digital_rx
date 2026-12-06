@@ -1,0 +1,78 @@
+<x-app-layout :title="__('Settings')">
+    <x-slot name="header"><x-page-header :title="__('Settings')" :subtitle="__('Clinic-wide choices. Each doctor sets their own pad details in Doctor profile.')" /></x-slot>
+
+    <form method="POST" action="{{ route('admin.settings.update') }}" class="max-w-5xl space-y-5">
+        @csrf @method('PUT')
+
+        <x-panel :title="__('Clinic and numbering')">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                    <label class="field-label" for="clinic_name">{{ __('Clinic name') }}</label>
+                    <input id="clinic_name" name="clinic_name" value="{{ old('clinic_name', $settings['clinic_name']) }}" class="w-full">
+                    <x-input-error :messages="$errors->get('clinic_name')" />
+                </div>
+                <div>
+                    <label class="field-label" for="patient_code_prefix">{{ __('Patient ID prefix') }}</label>
+                    <input id="patient_code_prefix" name="patient_code_prefix" value="{{ old('patient_code_prefix', $settings['patient_code_prefix']) }}" class="w-full">
+                    <p class="field-hint">{{ __('Example') }}: P-000123</p>
+                    <x-input-error :messages="$errors->get('patient_code_prefix')" />
+                </div>
+                <div>
+                    <label class="field-label" for="rx_number_prefix">{{ __('Rx number prefix') }}</label>
+                    <input id="rx_number_prefix" name="rx_number_prefix" value="{{ old('rx_number_prefix', $settings['rx_number_prefix']) }}" class="w-full">
+                    <p class="field-hint">{{ __('Example') }}: RX-{{ now()->year }}-000123</p>
+                    <x-input-error :messages="$errors->get('rx_number_prefix')" />
+                </div>
+            </div>
+        </x-panel>
+
+        <x-panel :title="__('Printing and language')">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label class="field-label" for="default_paper_size">{{ __('Default paper size') }}</label>
+                    <select id="default_paper_size" name="default_paper_size" class="w-full">@foreach (['A4', 'A5'] as $s)<option @selected($settings['default_paper_size'] === $s)>{{ $s }}</option>@endforeach</select>
+                </div>
+                <div>
+                    <label class="field-label" for="default_language">{{ __('Default prescription language') }}</label>
+                    <select id="default_language" name="default_language" class="w-full"><option value="bn" @selected($settings['default_language'] === 'bn')>বাংলা</option><option value="en" @selected($settings['default_language'] === 'en')>English</option></select>
+                </div>
+                <div>
+                    <label class="field-label" for="follow_up_alert_days">{{ __('Follow-up alert (days ahead)') }}</label>
+                    <input id="follow_up_alert_days" type="number" name="follow_up_alert_days" value="{{ old('follow_up_alert_days', $settings['follow_up_alert_days']) }}" class="w-full">
+                </div>
+                <div>
+                    <label class="field-label" for="backup_keep_days">{{ __('Keep backups for (days)') }}</label>
+                    <input id="backup_keep_days" type="number" name="backup_keep_days" value="{{ old('backup_keep_days', $settings['backup_keep_days']) }}" class="w-full">
+                </div>
+                <label class="flex items-center gap-2 text-sm"><input type="hidden" name="qr_verify_enabled" value="0"><input type="checkbox" name="qr_verify_enabled" value="1" @checked($settings['qr_verify_enabled'] === '1')> {{ __('Print QR code for online verification') }}</label>
+                <label class="flex items-center gap-2 text-sm"><input type="hidden" name="print_show_logo" value="0"><input type="checkbox" name="print_show_logo" value="1" @checked($settings['print_show_logo'] === '1')> {{ __('Print chamber logo') }}</label>
+            </div>
+        </x-panel>
+
+        <p class="text-sm text-gray-600">{{ __('Advice, tests, diagnoses, vitals, hospitals and clinics are kept in') }} <a href="{{ route('admin.lists.index') }}" class="link">{{ __('Lists') }}</a>.</p>
+
+        <x-panel :title="__('Diagnosis templates')">
+            <p class="mb-4 max-w-prose text-sm text-gray-600">{{ __('When a doctor picks a main diagnosis, the medicines, tests and advice they usually give for it are offered. This is worked out from their own finalised prescriptions; nothing is stored separately.') }}</p>
+            @php($t = [
+                'template_min_cases'      => [__('Prescriptions needed before suggesting'), ''],
+                'template_window_months'  => [__('Count prescriptions from the last'), __('months')],
+                'template_medicine_usage' => [__('Include a medicine used in at least'), '%'],
+                'template_item_usage'     => [__('Include a test or advice used in at least'), '%'],
+            ])
+            <div class="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                @foreach ($t as $key => [$label, $unit])
+                    <div>
+                        <label class="field-label" for="{{ $key }}">{{ $label }}</label>
+                        <div class="flex items-center gap-2">
+                            <input id="{{ $key }}" type="number" name="{{ $key }}" value="{{ old($key, $settings[$key]) }}" class="w-24">
+                            <span class="text-sm text-gray-600">{{ $unit }}</span>
+                        </div>
+                        <x-input-error :messages="$errors->get($key)" />
+                    </div>
+                @endforeach
+            </div>
+        </x-panel>
+
+        <div class="flex justify-end"><x-btn size="lg">{{ __('Save settings') }}</x-btn></div>
+    </form>
+</x-app-layout>

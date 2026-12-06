@@ -1,19 +1,14 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">Add user</h2>
-    </x-slot>
+<x-app-layout :title="__('Add user')">
+    <x-slot name="header"><x-page-header :title="__('Add user')" /></x-slot>
 
-    <div class="py-8">
-        <div class="max-w-3xl mx-auto sm:px-6 lg:px-8">
-            <div class="bg-white shadow sm:rounded-lg p-6">
-                <form method="POST" action="{{ route('admin.users.store') }}" enctype="multipart/form-data">
-                    @csrf
-                    @include('admin.users._form')
-                    <div class="mt-6">
-                        <x-primary-button>Save</x-primary-button>
-                    </div>
-                </form>
-            </div>
+    <form method="POST" action="{{ route('admin.users.store') }}" enctype="multipart/form-data" class="max-w-3xl">
+        @csrf
+        <x-panel>
+            @include('admin.users._form')
+        </x-panel>
+        <div class="mt-4 flex items-center gap-3">
+            <x-btn>{{ __('Save') }}</x-btn>
+            <x-btn :href="route('admin.users.index')" variant="ghost">{{ __('Cancel') }}</x-btn>
         </div>
-    </div>
+    </form>
 </x-app-layout>

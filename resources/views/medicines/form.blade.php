@@ -1,8 +1,8 @@
 <x-app-layout :title="$medicine->exists ? __('Edit medicine') : __('Add medicine')">
     <x-slot name="header"><x-page-header :title="$medicine->exists ? __('Edit medicine') : __('Add medicine')" /></x-slot>
 
-    <div class="py-6 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <form method="POST" action="{{ $medicine->exists ? route('medicines.update', $medicine) : route('medicines.store') }}" class="bg-white shadow-sm sm:rounded-lg p-6 space-y-4">
+    <div class="max-w-3xl">
+        <form method="POST" action="{{ $medicine->exists ? route('medicines.update', $medicine) : route('medicines.store') }}" class="panel p-6 space-y-4">
             @csrf
             @if ($medicine->exists) @method('PUT') @endif
 

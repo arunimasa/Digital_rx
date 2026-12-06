@@ -1,4 +1,4 @@
-@php($input = 'mt-1 block w-full border-gray-300 rounded-md shadow-sm')
+@php($input = 'mt-1 block w-full')
 <div class="grid sm:grid-cols-2 gap-4">
     <div class="sm:col-span-2">
         <x-input-label for="name" :value="__('Name') . ' *'" />

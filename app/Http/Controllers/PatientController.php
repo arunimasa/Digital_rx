@@ -68,7 +68,7 @@ class PatientController extends Controller
         $patient->load('allergies', 'creator');
 
         $prescriptions = $patient->prescriptions()
-            ->with(['doctor.doctorProfile', 'medicines', 'tests'])
+            ->with(['doctor.doctorProfile', 'medicines', 'tests', 'vitals', 'diagnoses'])
             ->when($request->user()->hasRole('assistant'), fn ($q) => $q->where('status', 'final'))
             ->latest('visit_date')->latest('id')
             ->paginate(10);
