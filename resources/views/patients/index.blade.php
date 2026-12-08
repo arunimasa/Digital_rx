@@ -28,9 +28,10 @@
                 </thead>
                 <tbody>
                 @forelse ($patients as $p)
-                    <tr>
+                    <tr @class(['bg-brand-50 shadow-[inset_4px_0_0_theme(colors.brand.600)]' => $p->currentVisit])>
                         <td class="tabular-nums">{{ $p->patient_code }}</td>
-                        <td><a href="{{ route('patients.show', $p) }}" class="link">{{ $p->name }}</a></td>
+                        <td><a href="{{ route('patients.show', $p) }}" class="link">{{ $p->name }}</a>
+                            @if ($p->currentVisit)<x-in-visit :appointment="$p->currentVisit" class="ml-2" />@endif</td>
                         <td>{{ $p->ageLabel(app()->getLocale()) }} · {{ $p->sexLabel(app()->getLocale()) }}</td>
                         <td>{{ $p->mobile }}</td>
                         <td class="text-red-700">{{ $p->allergy_list }}</td>

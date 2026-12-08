@@ -12,7 +12,7 @@ class PatientController extends Controller
     /** RX-06: search list */
     public function index(Request $request)
     {
-        $patients = Patient::with('allergies')
+        $patients = Patient::with('allergies', 'currentVisit.doctor:id,name')
             ->withCount('prescriptions')
             ->search($request->input('q'))
             ->latest('id')
@@ -65,7 +65,7 @@ class PatientController extends Controller
     /** RX-07: patient details + all past prescriptions */
     public function show(Request $request, Patient $patient)
     {
-        $patient->load('allergies', 'creator');
+        $patient->load('allergies', 'creator', 'currentVisit.doctor:id,name');
 
         $prescriptions = $patient->prescriptions()
             ->with(['doctor.doctorProfile', 'medicines', 'tests', 'vitals', 'diagnoses'])

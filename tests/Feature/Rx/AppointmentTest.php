@@ -108,6 +108,67 @@ class AppointmentTest extends RxTestCase
         $this->actingAs($this->assistant)->patch(route('appointments.status', $a), ['status' => 'ready'])->assertStatus(422);
     }
 
+    public function test_count_gives_the_popup_what_it_shows(): void
+    {
+        $this->actingAs($this->doctor)->getJson(route('notifications.count'))->assertExactJson(['unread' => 0, 'latest' => null]);
+
+        $a = $this->book(['arrived' => 1]);
+        $this->actingAs($this->assistant)->patch(route('appointments.status', $a), ['status' => 'ready']);
+        $note = $this->doctor->notifications()->first();
+
+        $this->actingAs($this->doctor)->getJson(route('notifications.count'))
+            ->assertJsonPath('unread', 1)
+            ->assertJsonPath('latest.id', $note->id)
+            ->assertJsonPath('latest.title', 'Patient ready')
+            ->assertJsonPath('latest.url', route('notifications.open', $note->id))
+            ->assertJsonPath('latest.at', $note->created_at->getTimestampMs());
+
+        // The bell starts from the newest unread one, so a page load does not pop it up again
+        $this->actingAs($this->doctor)->get(route('dashboard'))->assertOk()
+            ->assertSee('notifyBell(1, ', false)->assertSee((string) $note->created_at->getTimestampMs(), false);
+    }
+
+    public function test_a_sitting_at_a_clinic_links_the_doctor_to_it(): void
+    {
+        $this->sitting();
+        $this->assertSame([$this->doctor->id], $this->clinic->doctors()->pluck('users.id')->all());
+        $this->assertSame([$this->clinic->id], $this->doctor->clinics()->pluck('clinics.id')->all());
+
+        $this->sitting(); // a second sitting does not add the link twice
+        $this->assertSame(1, $this->clinic->doctors()->count());
+    }
+
+    public function test_patient_is_marked_while_in_visit(): void
+    {
+        $a = $this->book(['arrived' => 1]);
+        $this->actingAs($this->assistant)->get(route('patients.index'))->assertOk()->assertDontSee('In visit');
+
+        $this->actingAs($this->assistant)->patch(route('appointments.status', $a), ['status' => 'ready']);
+        $this->assertSame($a->id, $a->patient->currentVisit?->id);
+        $this->actingAs($this->assistant)->get(route('patients.index'))->assertOk()->assertSee('In visit · Dr. Rahman');
+        $this->actingAs($this->assistant)->get(route('patients.show', $a->patient_id))->assertOk()->assertSee('is with the doctor now');
+        $this->actingAs($this->assistant)->get(route('appointments.index'))->assertOk()->assertSee('In visit');
+        $this->actingAs($this->doctor)->get(route('dashboard'))->assertOk()->assertSee('In visit');
+
+        // Prescribed: the mark goes away
+        $this->actingAs($this->doctor)->post('/prescriptions', $this->rxPayload($a->patient, [], ['action' => 'final', 'appointment_id' => $a->id]));
+        $this->assertNull($a->patient->fresh()->currentVisit);
+        $this->actingAs($this->assistant)->get(route('patients.index'))->assertOk()->assertDontSee('In visit');
+    }
+
+    public function test_settings_finds_doctors_by_clinic(): void
+    {
+        $this->sitting();
+        $other = Clinic::create(['name' => 'Green Life Chamber', 'is_active' => true]);
+
+        $this->actingAs($this->admin)->get(route('admin.settings.edit', ['clinic' => $this->clinic->id]))->assertOk()
+            ->assertSee('Find doctors by clinic')->assertSee('Dr. Rahman')->assertSee('17:00–21:00')->assertDontSee('Green Life Chamber</td>', false);
+
+        $this->actingAs($this->admin)->get(route('admin.settings.edit', ['clinic_q' => 'Popular']))->assertOk()->assertSee('Dr. Rahman');
+        $this->actingAs($this->admin)->get(route('admin.settings.edit', ['clinic' => $other->id]))->assertOk()
+            ->assertSee('No doctors yet')->assertDontSee('Dr. Rahman</a>', false);
+    }
+
     public function test_assistant_only_manages_own_doctor(): void
     {
         $other = User::factory()->doctor()->create();

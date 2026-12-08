@@ -37,6 +37,7 @@ class ScheduleController extends Controller
         foreach ($days as $day) {
             DoctorSchedule::create($data + ['weekday' => (int) $day, 'is_active' => true]);
         }
+        $this->servesAt((int) $data['doctor_id'], $data['clinic_id'] ?? null);
 
         return redirect()->route('schedules.index', ['doctor' => $data['doctor_id']])->with('status', __('Schedule saved.'));
     }
@@ -47,6 +48,7 @@ class ScheduleController extends Controller
         $data = $request->validate($this->rules(false));
         $data['is_active'] = $request->boolean('is_active');
         $schedule->update($data);
+        $this->servesAt($schedule->doctor_id, $data['clinic_id'] ?? null);
 
         return back()->with('status', __('Schedule saved.'));
     }
@@ -79,6 +81,14 @@ class ScheduleController extends Controller
             'follow_up_fee' => ['required', 'numeric', 'between:0,100000'],
             'report_fee'    => ['required', 'numeric', 'between:0,100000'],
         ] + ($new ? [] : ['weekday' => ['required', 'integer', 'between:0,6']]);
+    }
+
+    /** A sitting at a clinic means the doctor serves there: keep clinic_doctor in step. */
+    private function servesAt(int $doctorId, $clinicId): void
+    {
+        if ($clinicId) {
+            Clinic::find($clinicId)?->doctors()->syncWithoutDetaching([$doctorId]);
+        }
     }
 
     private function mayManage(User $user, int $doctorId): void

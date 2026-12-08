@@ -12,6 +12,12 @@
     </x-slot>
 
     <div class="space-y-6">
+        @if ($patient->currentVisit)
+            <div class="flex flex-wrap items-center gap-3 rounded-panel border border-brand-300 bg-brand-50 px-4 py-3" role="status">
+                <x-in-visit :appointment="$patient->currentVisit" class="!text-sm" />
+                <span class="text-sm text-brand-900">{{ __('Serial :n is with the doctor now.', ['n' => \App\Support\Fmt::num($patient->currentVisit->serial_no, $loc)]) }}</span>
+            </div>
+        @endif
         <div class="panel p-5 grid sm:grid-cols-3 lg:grid-cols-6 gap-4 text-sm">
             <div><div class="text-gray-500">{{ __('Patient ID') }}</div><div class="tabular-nums font-semibold">{{ $patient->patient_code }}</div></div>
             <div><div class="text-gray-500">{{ __('Age') }}</div><div>{{ $patient->ageLabel($loc) ?: '—' }}</div></div>

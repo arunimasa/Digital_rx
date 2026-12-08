@@ -8,8 +8,10 @@ use App\Models\Clinic;
 use App\Models\Diagnosis;
 use App\Models\Hospital;
 use App\Models\Test;
+use App\Models\User;
 use App\Models\Vital;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -44,7 +46,7 @@ class ListController extends Controller
                 }
             }))
             ->when(in_array($type, ['diagnoses', 'tests', 'advices'], true), fn ($w) => $w->withCount('prescriptions'))
-            ->when($type === 'clinics', fn ($w) => $w->with('hospital'))
+            ->when($type === 'clinics', fn ($w) => $w->with('hospital', 'doctors:id,name'))
             ->orderByDesc('is_active')
             ->orderBy(self::orderColumn($type))
             ->paginate(50)->withQueryString();
@@ -55,6 +57,7 @@ class ListController extends Controller
             'q'         => $q,
             'counts'    => collect(self::TYPES)->map(fn ($class) => $class::count()),
             'hospitals' => Hospital::orderBy('name')->get(['id', 'name']),
+            'doctors'   => $type === 'clinics' ? User::where('role', 'doctor')->orderBy('name')->get(['id', 'name', 'is_active']) : collect(),
         ]);
     }
 
@@ -62,11 +65,15 @@ class ListController extends Controller
     {
         $class = $this->classFor($type);
         $data = $request->validate($this->rules($type));
+        $doctorIds = Arr::pull($data, 'doctor_ids');
         $item = new $class;
         if ($type === 'vitals') {
             $data['code'] = $this->vitalCode($data['name_en']);
         }
         $item->fill($data + ['is_active' => true])->save();
+        if ($type === 'clinics') {
+            $item->doctors()->sync($doctorIds ?? []);
+        }
 
         return redirect()->route('admin.lists.index', ['type' => $type])->with('status', __('Saved.'));
     }
@@ -75,8 +82,13 @@ class ListController extends Controller
     {
         $item = $this->classFor($type)::findOrFail($id);
         $data = $request->validate($this->rules($type, $id));
+        $doctorIds = Arr::pull($data, 'doctor_ids');
         $data['is_active'] = $request->boolean('is_active');
         $item->fill($data)->save();
+        if ($type === 'clinics') {
+            // The row shows every doctor as a tick box, so none ticked means none serve here
+            $item->doctors()->sync($doctorIds ?? []);
+        }
 
         return back()->with('status', __('Saved.'));
     }
@@ -154,6 +166,8 @@ class ListController extends Controller
                     Rule::unique('clinics', 'name')->where('hospital_id', request('hospital_id'))->ignore($id)],
                 'address'     => ['nullable', 'string', 'max:255'],
                 'phone'       => ['nullable', 'string', 'max:30'],
+                'doctor_ids'   => ['nullable', 'array'],
+                'doctor_ids.*' => ['integer', Rule::exists('users', 'id')->where('role', 'doctor')],
             ],
         };
     }

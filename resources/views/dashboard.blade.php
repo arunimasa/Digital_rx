@@ -36,12 +36,13 @@
             </div>
             <ul class="divide-y divide-brand-200/70">
                 @foreach ($queue as $a)
-                    <li class="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
+                    <li @class(['flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm', 'bg-white shadow-[inset_4px_0_0_theme(colors.brand.600)]' => $a->status === 'ready'])>
                         <span class="flex h-8 w-8 items-center justify-center rounded-full bg-white font-bold tabular-nums text-brand-800 ring-1 ring-brand-300">{{ Fmt::num($a->serial_no, $loc) }}</span>
                         <span class="min-w-0 flex-1"><span class="font-semibold text-gray-900">{{ $a->patient?->name }}</span>
+                            @if ($a->status === 'ready')<x-in-visit :appointment="$a" :doctor="! $user->isDoctor()" class="mx-1" />@endif
                             <span class="text-gray-600">· {{ ['new' => __('New patient'), 'follow_up' => __('Follow-up'), 'report' => __('Report check')][$a->visit_type] }}</span>
                             @unless ($user->isDoctor())<span class="text-gray-500">· {{ $a->doctor?->name }}</span>@endunless</span>
-                        <x-status-badge :status="$a->status" />
+                        @unless ($a->status === 'ready')<x-status-badge :status="$a->status" />@endunless {{-- in visit: the mark by the name says it --}}
                         @if ($user->isDoctor() && in_array($a->status, ['arrived', 'ready'], true))
                             <x-btn :href="route('prescriptions.create', ['appointment' => $a->id])" size="sm">{{ __('Write prescription') }}</x-btn>
                         @endif

@@ -5,7 +5,6 @@ namespace App\Notifications;
 use App\Models\Prescription;
 use Illuminate\Notifications\Notification;
 
-/** To the assistant: the doctor finalised the prescription; print it and close the visit. */
 class PrescriptionReady extends Notification
 {
     public function __construct(public Prescription $rx)

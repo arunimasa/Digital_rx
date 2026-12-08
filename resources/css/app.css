@@ -6,6 +6,18 @@
 
 [x-cloak] { display: none !important; }
 
+/* Notification bell: a short shake every few seconds while there is something unread */
+@keyframes bell-ring {
+    0%, 70%, 100% { transform: rotate(0); }
+    74% { transform: rotate(14deg); }
+    78% { transform: rotate(-12deg); }
+    82% { transform: rotate(9deg); }
+    86% { transform: rotate(-6deg); }
+    90% { transform: rotate(3deg); }
+}
+.bell-ring { animation: bell-ring 3s ease-in-out infinite; transform-origin: 50% 10%; }
+@media (prefers-reduced-motion: reduce) { .bell-ring { animation: none; } }
+
 @layer base {
     html { -webkit-text-size-adjust: 100%; }
     body { @apply bg-gray-100 text-gray-900 antialiased; font-feature-settings: "kern"; }

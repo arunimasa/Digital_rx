@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Clinic;
+use App\Models\DoctorSchedule;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,11 +17,40 @@ class SettingController extends Controller
         'template_min_cases', 'template_medicine_usage', 'template_item_usage', 'template_window_months',
     ];
 
-    public function edit()
+    public function edit(Request $request)
     {
         $settings = collect(self::KEYS)->mapWithKeys(fn ($k) => [$k => Setting::get($k)]);
 
-        return view('admin.settings', compact('settings'));
+        return view('admin.settings', compact('settings') + $this->doctorsByClinic($request));
+    }
+
+    /**
+     * "Find doctors by clinic": pick a clinic, or type part of a clinic or
+     * hospital name, and see who serves there (table clinic_doctor) and when.
+     */
+    private function doctorsByClinic(Request $request): array
+    {
+        $clinicId = $request->integer('clinic') ?: null;
+        $q = trim((string) $request->input('clinic_q'));
+
+        $results = Clinic::with(['hospital', 'doctors' => fn ($d) => $d->select('users.id', 'users.name', 'users.is_active')])
+            ->when($clinicId, fn ($w) => $w->whereKey($clinicId))
+            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('name', 'like', "%$q%")
+                ->orWhereHas('hospital', fn ($h) => $h->where('name', 'like', "%$q%"))))
+            ->orderByDesc('is_active')->orderBy('name')
+            ->get();
+
+        // Weekly sittings of those doctors at those clinics, to show when each one sits
+        $sittings = DoctorSchedule::whereIn('clinic_id', $results->pluck('id'))->where('is_active', true)
+            ->orderBy('weekday')->orderBy('start_time')->get()
+            ->groupBy(fn ($s) => $s->clinic_id . '-' . $s->doctor_id);
+
+        return [
+            'clinicOptions' => Clinic::with('hospital')->orderBy('name')->get(),
+            'clinicFilter'  => ['clinic' => $clinicId, 'clinic_q' => $q],
+            'clinicResults' => $results,
+            'sittings'      => $sittings,
+        ];
     }
 
     public function update(Request $request)

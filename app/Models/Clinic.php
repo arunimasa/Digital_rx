@@ -6,6 +6,7 @@ use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /** A chamber / outpatient room, usually inside a hospital. */
 class Clinic extends Model
@@ -19,6 +20,15 @@ class Clinic extends Model
     public function hospital(): BelongsTo
     {
         return $this->belongsTo(Hospital::class);
+    }
+
+    /** Doctors who serve at this clinic (table clinic_doctor). */
+    public function doctors(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'clinic_doctor', 'clinic_id', 'doctor_id')
+            ->where('users.role', 'doctor')
+            ->withTimestamps()
+            ->orderBy('users.name');
     }
 
     public function scopeActive(Builder $q): Builder

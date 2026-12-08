@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
 
 class NotificationController extends Controller
 {
@@ -13,14 +14,18 @@ class NotificationController extends Controller
         ]);
     }
 
-    /** Unread count for the badge (polled by the sidebar). */
+    /**
+     * Unread count for the badge, polled every 20 seconds by the bell
+     * (resources/js/notify-bell.js). "latest" is the newest unread one; the
+     * bell pops it up when its time "at" is newer than the last one it showed.
+     */
     public function count(Request $request)
     {
         $latest = $request->user()->unreadNotifications()->first();
 
         return [
             'unread' => $request->user()->unreadNotifications()->count(),
-            'latest' => $latest ? ['id' => $latest->id, 'text' => self::text($latest->data), 'url' => route('notifications.open', $latest->id)] : null,
+            'latest' => $latest ? self::toast($latest) : null,
         ];
     }
 
@@ -38,6 +43,27 @@ class NotificationController extends Controller
         $request->user()->unreadNotifications->markAsRead();
 
         return back();
+    }
+
+    /** What the pop-up shows for one notification. */
+    public static function toast(DatabaseNotification $n): array
+    {
+        return [
+            'id'    => $n->id,
+            'title' => self::title($n->data),
+            'text'  => self::text($n->data),
+            'url'   => route('notifications.open', $n->id),
+            'at'    => $n->created_at->getTimestampMs(),
+        ];
+    }
+
+    public static function title(array $d): string
+    {
+        return match ($d['kind'] ?? null) {
+            'patient_ready'      => __('Patient ready'),
+            'prescription_ready' => __('Prescription ready'),
+            default              => __('Notification'),
+        };
     }
 
     public static function text(array $d): string

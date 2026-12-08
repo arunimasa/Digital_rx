@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Patient extends Model
@@ -40,6 +41,20 @@ class Patient extends Model
     public function prescriptions(): HasMany
     {
         return $this->hasMany(Prescription::class);
+    }
+
+    public function appointments(): HasMany
+    {
+        return $this->hasMany(Appointment::class);
+    }
+
+    /** Today's appointment while the patient is in the room with the doctor (sent in, not yet prescribed). */
+    public function currentVisit(): HasOne
+    {
+        return $this->hasOne(Appointment::class)
+            ->where('status', 'ready')
+            ->whereDate('appointment_date', today())
+            ->latest('ready_at');
     }
 
     public function creator(): BelongsTo

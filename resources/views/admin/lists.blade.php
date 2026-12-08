@@ -14,7 +14,8 @@
                             'kind' => [__('Type'), 'kind', 'w-28'], 'min_value' => [__('Min'), 'number', 'w-20'], 'max_value' => [__('Max'), 'number', 'w-20'], 'sort_order' => [__('Order'), 'number', 'w-20']],
             'hospitals' => ['name' => [__('Name'), 'text', 'w-full min-w-[12rem]'], 'address' => [__('Address'), 'text', 'w-full min-w-[14rem]'], 'phone' => [__('Phone'), 'text', 'w-32']],
             'clinics'   => ['hospital_id' => [__('Hospital'), 'hospital', 'w-full min-w-[10rem]'], 'name' => [__('Clinic / chamber'), 'text', 'w-full min-w-[10rem]'],
-                            'address' => [__('Room / address'), 'text', 'w-full min-w-[12rem]'], 'phone' => [__('Phone'), 'text', 'w-32']],
+                            'address' => [__('Room / address'), 'text', 'w-full min-w-[12rem]'], 'phone' => [__('Phone'), 'text', 'w-32'],
+                            'doctor_ids' => [__('Doctors'), 'doctors', 'min-w-[11rem]']],
         ][$type];
         $hints = [
             'diagnoses' => __('Doctors pick diagnoses on the prescription; the first is the main one. A doctor can also add a missing one while writing.'),
@@ -22,10 +23,14 @@
             'advices'   => __('Advice lines in Bangla and English. The prescription shows the ones in its print language.'),
             'vitals'    => __('Shown under On examination. Type "BP" takes values like 120/80; Min and Max check typing mistakes.'),
             'hospitals' => __('Hospitals or diagnostic centres where doctors sit.'),
-            'clinics'   => __('The chamber or room inside a hospital. Schedules and prescriptions pick a clinic.'),
+            'clinics'   => __('The chamber or room inside a hospital, and the doctors who serve there. Schedules and prescriptions pick a clinic.'),
         ];
         $hasUsage = in_array($type, ['diagnoses', 'tests', 'advices'], true);
-        $input = function ($name, $kind, $value, $form, $width) use ($hospitals) {
+        // The value a row shows for a field; for "doctors" the ids of the clinic's doctors
+        $valueOf = fn ($item, $name, $kind) => $kind === 'doctors'
+            ? $item->doctors->pluck('id')->all()
+            : ($item->{$name} === null ? '' : (is_float($item->{$name}) ? $item->{$name} + 0 : $item->{$name}));
+        $input = function ($name, $kind, $value, $form, $width) use ($hospitals, $doctors) {
             $attr = 'name="' . $name . '"' . ($form ? ' form="' . $form . '"' : '');
             return match ($kind) {
                 'language' => '<select ' . $attr . ' class="py-1 text-sm ' . $width . '">'
@@ -37,6 +42,22 @@
                 'hospital' => '<select ' . $attr . ' class="py-1 text-sm ' . $width . '"><option value="">—</option>'
                     . $hospitals->map(fn ($h) => '<option value="' . $h->id . '"' . ((string) $value === (string) $h->id ? ' selected' : '') . '>' . e($h->name) . '</option>')->implode('')
                     . '</select>',
+                'doctors' => (function () use ($attr, $form, $value, $width, $doctors) {
+                    $on = array_map('intval', array_filter((array) $value));
+                    $boxes = $doctors->map(fn ($d) => '<label class="flex items-center gap-2 py-0.5 text-sm"><input type="checkbox" ' . str_replace('name="doctor_ids"', 'name="doctor_ids[]"', $attr)
+                        . ' value="' . $d->id . '"' . (in_array($d->id, $on, true) ? ' checked' : '') . '> ' . e($d->name)
+                        . ($d->is_active ? '' : ' <span class="text-xs text-gray-400">(' . e(__('Inactive')) . ')</span>') . '</label>')->implode('');
+                    if ($doctors->isEmpty()) {
+                        $boxes = '<p class="text-sm text-gray-500">' . e(__('No doctors yet')) . '</p>';
+                    }
+                    if (! $form) { // the Add form: show the list open
+                        return '<div class="max-h-48 overflow-y-auto rounded-md border border-gray-300 bg-white px-3 py-2">' . $boxes . '</div>';
+                    }
+                    $names = $doctors->whereIn('id', $on)->pluck('name');
+                    $label = $names->isEmpty() ? __('None') : $names->implode(', ');
+                    return '<details class="' . $width . '"><summary class="cursor-pointer select-none text-sm text-gray-700">' . e($label) . '</summary>'
+                        . '<div class="mt-1 max-h-48 overflow-y-auto rounded-md border border-gray-200 bg-white px-2 py-1">' . $boxes . '</div></details>';
+                })(),
                 default => '<input type="' . ($kind === 'number' ? 'number" step="any' : 'text') . '" ' . $attr . ' value="' . e($value) . '" class="py-1 text-sm ' . $width . '">',
             };
         };
@@ -83,7 +104,7 @@
                             @forelse ($items as $item)
                                 <tr @class(['opacity-60' => ! $item->is_active])>
                                     @foreach ($fields as $name => [$label, $kind, $width])
-                                        <td>{!! $input($name, $kind, $item->{$name} === null ? '' : (is_float($item->{$name}) ? $item->{$name} + 0 : $item->{$name}), 'r' . $item->id, $width) !!}</td>
+                                        <td @class(['align-top' => $kind === 'doctors'])>{!! $input($name, $kind, $valueOf($item, $name, $kind), 'r' . $item->id, $width) !!}</td>
                                     @endforeach
                                     @if ($hasUsage)<td class="text-right tabular-nums text-gray-600">{{ \App\Support\Fmt::num($item->prescriptions_count, $loc) }}</td>@endif
                                     <td><input form="r{{ $item->id }}" type="checkbox" name="is_active" value="1" @checked($item->is_active) aria-label="{{ __('Active') }}"></td>

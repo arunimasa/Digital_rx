@@ -75,4 +75,63 @@
 
         <div class="flex justify-end"><x-btn size="lg">{{ __('Save settings') }}</x-btn></div>
     </form>
+
+    {{-- Find doctors by clinic (who serves where comes from Lists > Clinics and from schedules) --}}
+    {{-- One-line @php only: this view already uses @php(...), which a block @php would confuse --}}
+    @php($short = app()->getLocale() === 'bn' ? ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহস্পতি', 'শুক্র', 'শনি'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+    @php($searched = $clinicFilter['clinic'] || $clinicFilter['clinic_q'] !== '')
+    <section id="doctors-by-clinic" class="mt-8 max-w-5xl scroll-mt-6">
+        <x-panel :flush="true">
+            <x-slot name="title">{{ __('Find doctors by clinic') }}</x-slot>
+            <form method="GET" action="{{ route('admin.settings.edit') }}#doctors-by-clinic" class="flex flex-wrap items-end gap-3 border-b border-gray-200 px-5 py-4">
+                <div class="min-w-[14rem] flex-1">
+                    <label class="field-label" for="clinic">{{ __('Clinic / chamber') }}</label>
+                    <select id="clinic" name="clinic" class="w-full" onchange="this.form.submit()">
+                        <option value="">{{ __('All clinics') }}</option>
+                        @foreach ($clinicOptions as $c)
+                            <option value="{{ $c->id }}" @selected($clinicFilter['clinic'] === $c->id)>{{ $c->full_name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="min-w-[14rem] flex-1">
+                    <label class="field-label" for="clinic_q">{{ __('Or search clinic or hospital name') }}</label>
+                    <input id="clinic_q" type="search" name="clinic_q" value="{{ $clinicFilter['clinic_q'] }}" class="w-full">
+                </div>
+                <x-btn>{{ __('Search') }}</x-btn>
+                @if ($searched)
+                    <a href="{{ route('admin.settings.edit') }}#doctors-by-clinic" class="py-2 text-sm link">{{ __('Clear') }}</a>
+                @endif
+            </form>
+
+            <div class="overflow-x-auto">
+                <table class="data-table">
+                    <thead><tr><th>{{ __('Clinic / chamber') }}</th><th>{{ __('Doctors') }}</th></tr></thead>
+                    <tbody>
+                        @forelse ($clinicResults as $c)
+                            <tr @class(['opacity-60' => ! $c->is_active])>
+                                <td class="align-top font-medium">{{ $c->full_name }}
+                                    @if ($c->address)<div class="text-xs font-normal text-gray-500">{{ $c->address }}</div>@endif</td>
+                                <td class="align-top">
+                                    @forelse ($c->doctors as $d)
+                                        <div class="py-0.5">
+                                            <a href="{{ route('schedules.index', ['doctor' => $d->id]) }}" class="link">{{ $d->name }}</a>
+                                            @unless ($d->is_active)<span class="pill pill-gray ml-1">{{ __('Inactive') }}</span>@endunless
+                                            @if ($s = $sittings->get($c->id . '-' . $d->id))
+                                                <span class="text-xs text-gray-600">· {{ $s->map(fn ($x) => $short[$x->weekday] . ' ' . \Illuminate\Support\Str::of($x->start_time)->substr(0, 5) . '–' . \Illuminate\Support\Str::of($x->end_time)->substr(0, 5))->implode(', ') }}</span>
+                                            @endif
+                                        </div>
+                                    @empty
+                                        <span class="text-gray-500">{{ __('No doctors yet') }}</span>
+                                    @endforelse
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="2" class="py-8 text-center text-gray-500">{{ __('Nothing found.') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <p class="border-t border-gray-200 px-5 py-3 text-xs text-gray-500">{{ __('Set which doctors serve at a clinic in') }} <a href="{{ route('admin.lists.index', ['type' => 'clinics']) }}" class="link">{{ __('Lists') }} → {{ __('Clinics') }}</a>.</p>
+        </x-panel>
+    </section>
 </x-app-layout>

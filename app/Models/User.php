@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -68,6 +69,12 @@ class User extends Authenticatable
     public function assistants(): HasMany
     {
         return $this->hasMany(User::class, 'doctor_id')->where('role', 'assistant');
+    }
+
+    /** For a doctor: the clinics (chambers) they serve at (table clinic_doctor). */
+    public function clinics(): BelongsToMany
+    {
+        return $this->belongsToMany(Clinic::class, 'clinic_doctor', 'doctor_id', 'clinic_id')->withTimestamps();
     }
 
     public function schedules(): HasMany

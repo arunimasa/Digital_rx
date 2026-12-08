@@ -77,12 +77,13 @@
                     @else
                         <ul class="divide-y divide-gray-100">
                             @foreach ($appointments as $a)
-                                <li x-data="{ edit: false }" @class(['px-4 py-3', 'bg-brand-50/70' => $a->status === 'ready', 'opacity-60' => in_array($a->status, ['done', 'cancelled'], true)])>
+                                <li x-data="{ edit: false }" @class(['px-4 py-3', 'bg-brand-50 shadow-[inset_4px_0_0_theme(colors.brand.600)]' => $a->status === 'ready', 'opacity-60' => in_array($a->status, ['done', 'cancelled'], true)])>
                                     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                                         <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-lg font-bold tabular-nums text-brand-800 ring-1 ring-brand-300" title="{{ __('Serial') }}">{{ \App\Support\Fmt::num($a->serial_no, $loc) }}</span>
                                         <div class="min-w-[12rem] flex-1">
                                             <a href="{{ route('patients.show', $a->patient_id) }}" class="font-semibold text-gray-900 hover:text-brand-700">{{ $a->patient?->name }}</a>
                                             <span class="ml-1 text-xs tabular-nums text-gray-500">{{ $a->patient?->patient_code }}</span>
+                                            @if ($a->status === 'ready')<x-in-visit :appointment="$a" :doctor="false" class="ml-1" />@endif
                                             <div class="text-xs text-gray-600">
                                                 {{ collect([$types[$a->visit_type], $a->patient?->mobile, $a->expected_time ? $time($a->expected_time) : null, $a->note])->filter()->implode(' · ') }}
                                             </div>
@@ -91,7 +92,7 @@
                                             <span class="font-semibold tabular-nums">{{ $taka($a->fee) }}</span>
                                             <span @class(['pill ml-1', 'pill-green' => $a->fee_paid, 'pill-red' => ! $a->fee_paid && $a->fee > 0, 'pill-gray' => ! $a->fee_paid && $a->fee == 0])>{{ $a->fee_paid ? __('Paid') : ($a->fee > 0 ? __('Unpaid') : __('Free')) }}</span>
                                         </button>
-                                        <x-status-badge :status="$a->status" />
+                                        @unless ($a->status === 'ready')<x-status-badge :status="$a->status" />@endunless {{-- in visit: the mark by the name says it --}}
 
                                         <div class="flex flex-wrap items-center justify-end gap-2">
                                             @php($step = fn ($status, $label, $variant = 'secondary', $extra = '') => view('appointments._step', ['a' => $a, 'status' => $status, 'label' => $label, 'variant' => $variant, 'extra' => $extra]))

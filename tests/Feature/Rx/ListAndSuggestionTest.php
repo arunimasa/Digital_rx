@@ -3,6 +3,7 @@
 namespace Tests\Feature\Rx;
 
 use App\Models\Advice;
+use App\Models\Clinic;
 use App\Models\Diagnosis;
 use App\Models\Test;
 use App\Models\User;
@@ -38,6 +39,33 @@ class ListAndSuggestionTest extends RxTestCase
         $this->assertFalse($d->fresh()->is_active, 'unticked = turned off');
 
         $this->actingAs($this->doctor)->get(route('admin.lists.index'))->assertForbidden();
+    }
+
+    public function test_admin_sets_the_doctors_of_a_clinic(): void
+    {
+        $other = User::factory()->doctor()->create(['name' => 'Dr. Akter']);
+
+        $this->actingAs($this->admin)->post(route('admin.lists.store', 'clinics'), ['name' => 'Room 12', 'doctor_ids' => [$this->doctor->id, $other->id]])
+            ->assertSessionHasNoErrors();
+        $clinic = Clinic::where('name', 'Room 12')->firstOrFail();
+        $this->assertEqualsCanonicalizing([$this->doctor->id, $other->id], $clinic->doctors()->pluck('users.id')->all());
+
+        $this->actingAs($this->admin)->get(route('admin.lists.index', ['type' => 'clinics']))->assertOk()
+            ->assertSee('Dr. Akter, Dr. Rahman');
+
+        // Untick one doctor on the row
+        $this->actingAs($this->admin)->put(route('admin.lists.update', ['clinics', $clinic->id]), ['name' => 'Room 12', 'is_active' => 1, 'doctor_ids' => [$other->id]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([$other->id], $clinic->doctors()->pluck('users.id')->all());
+
+        // Only doctors can be linked
+        $this->actingAs($this->admin)->put(route('admin.lists.update', ['clinics', $clinic->id]), ['name' => 'Room 12', 'doctor_ids' => [$this->assistant->id]])
+            ->assertSessionHasErrors('doctor_ids.0');
+
+        // None ticked: nobody serves there
+        $this->actingAs($this->admin)->put(route('admin.lists.update', ['clinics', $clinic->id]), ['name' => 'Room 12', 'is_active' => 1])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(0, $clinic->doctors()->count());
     }
 
     public function test_doctor_adds_a_missing_item_while_writing(): void

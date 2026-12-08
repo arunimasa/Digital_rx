@@ -35,7 +35,14 @@
         'calendar' => 'M4 6h16v14H4zM4 10h16M8 3v4m8-4v4m-9 7h2m3 0h2m-7 3h2',
         'bell'  => 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Zm4 4h4',
     ];
+
+    // Starting point for the notification bell (see resources/js/notify-bell.js)
+    $unread = $user->unreadNotifications()->count();
+    $newest = $unread ? $user->unreadNotifications()->first() : null;
 @endphp
+
+{{-- One bell for the mobile bar, the sidebar and the pop-up. "contents" keeps this wrapper out of the layout. --}}
+<div class="contents" x-data="notifyBell({{ $unread }}, @js(route('notifications.count')), {{ $newest ? $newest->created_at->getTimestampMs() : 0 }})">
 
 {{-- Mobile top bar --}}
 <div class="lg:hidden sticky top-0 z-40 flex items-center justify-between bg-brand-700 px-4 py-3 text-white print:hidden">
@@ -43,9 +50,15 @@
         <span class="rx-mark !text-2xl !text-white">℞</span>
         <span class="font-semibold" style="font-stretch:110%">{{ __('Digital Rx') }}</span>
     </a>
-    <button type="button" @click="nav = true" class="rounded-md p-2 hover:bg-brand-600" aria-label="{{ __('Open menu') }}">
-        <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
-    </button>
+    <div class="flex items-center gap-1">
+        <a href="{{ route('notifications.index') }}" class="relative rounded-md p-2" :class="count > 0 ? 'bg-amber-400 text-gray-900 ring-2 ring-amber-200' : 'hover:bg-brand-600'" aria-label="{{ __('Notifications') }}">
+            <svg :class="count > 0 && 'bell-ring'" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icons['bell'] }}"/></svg>
+            <span x-show="count > 0" x-cloak class="absolute -right-0.5 -top-0.5 min-w-[1.25rem] rounded-full bg-red-600 px-1 text-center text-xs font-bold leading-5 text-white ring-2 ring-white tabular-nums" x-text="count"></span>
+        </a>
+        <button type="button" @click="nav = true" class="rounded-md p-2 hover:bg-brand-600" aria-label="{{ __('Open menu') }}">
+            <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+    </div>
 </div>
 
 {{-- Backdrop on mobile --}}
@@ -60,6 +73,31 @@
             <div class="text-lg font-bold leading-tight text-white" style="font-stretch:115%">{{ __('Digital Rx') }}</div>
             <div class="truncate text-xs text-brand-200">{{ \App\Models\Setting::get('clinic_name') }}</div>
         </div>
+    </div>
+
+    {{-- Notifications: kept apart at the top. The whole item lights up amber while something is unread.
+         The count is checked every 20 seconds; a new one also pops up. --}}
+    @php($on = request()->routeIs('notifications.*'))
+    <div class="px-3 pb-4">
+        <a href="{{ route('notifications.index') }}"
+           class="group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-semibold transition-colors"
+           :class="count > 0
+               ? 'bg-amber-400 text-gray-900 shadow-lg shadow-amber-900/20 ring-2 ring-amber-200 hover:bg-amber-300'
+               : '{{ $on ? 'bg-white text-brand-800' : 'bg-brand-800/60 text-brand-50 ring-1 ring-brand-500 hover:bg-brand-600' }}'"
+           @if ($on) aria-current="page" @endif>
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                  :class="count > 0 ? 'bg-gray-900/10' : 'bg-brand-600/50'">
+                <svg :class="count > 0 && 'bell-ring'" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icons['bell'] }}"/></svg>
+            </span>
+            <span class="min-w-0 flex-1 leading-tight">
+                {{ __('Notifications') }}
+                <span x-show="count > 0" x-cloak class="block text-xs font-medium text-gray-800">{{ __('New, tap to see') }}</span>
+            </span>
+            <span x-show="count > 0" x-cloak class="relative flex">
+                <span class="absolute inset-0 animate-ping rounded-full bg-red-500 opacity-60 motion-reduce:hidden"></span>
+                <span class="relative min-w-[1.75rem] rounded-full bg-red-600 px-2 text-center text-sm font-bold leading-6 text-white tabular-nums ring-2 ring-white" x-text="count"></span>
+            </span>
+        </a>
     </div>
 
     <nav class="flex-1 overflow-y-auto px-3 pb-4">
@@ -79,28 +117,6 @@
                 </li>
             @endforeach
 
-            {{-- Notifications: the count is checked every 20 seconds; a new one also pops up --}}
-            @php($on = request()->routeIs('notifications.*'))
-            @php($unread = $user->unreadNotifications()->count())
-            <li x-data="notifyBell({{ $unread }}, @js(route('notifications.count')))">
-                <a href="{{ route('notifications.index') }}" @class([
-                    'flex items-center gap-3 rounded-md px-3 py-2 text-[15px] transition-colors',
-                    'bg-white text-brand-800 font-semibold' => $on,
-                    'text-brand-50 hover:bg-brand-600' => ! $on,
-                ]) @if ($on) aria-current="page" @endif>
-                    <svg class="h-5 w-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icons['bell'] }}"/></svg>
-                    <span class="flex-1">{{ __('Notifications') }}</span>
-                    <span x-show="count > 0" x-cloak class="min-w-[1.5rem] rounded-full bg-amber-400 px-1.5 text-center text-xs font-bold text-gray-900 tabular-nums" x-text="count"></span>
-                </a>
-                <template x-teleport="body">
-                    <a x-show="toast" x-cloak x-transition :href="toast?.url"
-                       class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-start gap-3 rounded-panel bg-brand-800 px-4 py-3 text-sm text-white shadow-xl ring-1 ring-brand-900"
-                       role="status">
-                        <svg class="mt-0.5 h-5 w-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="{{ $icons['bell'] }}"/></svg>
-                        <span x-text="toast?.text"></span>
-                    </a>
-                </template>
-            </li>
         </ul>
 
         @if ($user->isAdmin())
@@ -153,3 +169,31 @@
         </div>
     </div>
 </aside>
+
+{{-- Pop-up for a new notification: top of the screen, stays until opened or closed --}}
+<template x-teleport="body">
+    <div x-show="toast" x-cloak
+         x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 -translate-y-4" x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+         class="fixed right-4 top-4 z-[60] w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-panel border-l-8 border-amber-400 bg-white shadow-2xl ring-1 ring-gray-900/10 print:hidden"
+         role="alert" aria-live="assertive">
+        <div class="flex items-start gap-3 p-4">
+            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <svg class="bell-ring h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icons['bell'] }}"/></svg>
+            </span>
+            <div class="min-w-0 flex-1">
+                <p class="text-base font-bold text-gray-900" x-text="toast?.title"></p>
+                <p class="mt-0.5 text-[15px] text-gray-800" x-text="toast?.text"></p>
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                    <a :href="toast?.url" class="inline-flex items-center rounded-md bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Open') }}</a>
+                    <button type="button" @click="dismiss()" class="rounded-md px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100">{{ __('Later') }}</button>
+                    <a x-show="count > 1" href="{{ route('notifications.index') }}" class="ml-auto text-sm link" x-text="@js(__('+:n more unread', ['n' => '__N__'])).replace('__N__', count - 1)"></a>
+                </div>
+            </div>
+            <button type="button" @click="dismiss()" class="-mr-1 -mt-1 rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="{{ __('Close') }}">
+                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+    </div>
+</template>
+</div>
